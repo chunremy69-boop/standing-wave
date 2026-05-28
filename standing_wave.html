@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>駐波形成動畫</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0d1117;
+      --surface: #161b22;
+      --border:  #30363d;
+      --text:    #e6edf3;
+      --muted:   #8b949e;
+      --accent:  #58a6ff;
+    }
+
+    html { -webkit-text-size-adjust: 100%; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────── */
+    header {
+      background: linear-gradient(135deg, #122040 0%, #0d1a38 55%, var(--bg) 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 16px 16px;
+      text-align: center;
+    }
+    header h1 {
+      font-size: clamp(1.2rem, 5vw, 1.75rem);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    header p {
+      color: var(--muted);
+      font-size: clamp(0.75rem, 2.8vw, 0.88rem);
+      margin-top: 6px;
+    }
+
+    /* ── Layout ─────────────────────────────── */
+    main {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 12px 10px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .card-title {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    hr.sep { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+
+    /* ── Canvas ─────────────────────────────── */
+    .canvas-card { padding: 10px; position: relative; }
+    #c {
+      display: block;
+      width: 100%; height: auto;
+      background: var(--bg);
+      border-radius: 8px;
+    }
+    #statusBar {
+      position: absolute;
+      bottom: 18px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(13,17,23,.92);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 16px;
+      font-size: clamp(0.68rem, 2.4vw, 0.82rem);
+      color: #c9d1d9;
+      pointer-events: none;
+      display: none;
+      max-width: 90%;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    /* ── Chips ──────────────────────────────── */
+    .chips { display: flex; gap: 7px; flex-wrap: wrap; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 14px; min-height: 40px;
+      border-radius: 22px;
+      border: 2px solid #3d4450;
+      background: #21262d;
+      cursor: pointer;
+      font-size: clamp(0.73rem, 2.5vw, 0.82rem);
+      color: var(--muted);
+      transition: border-color .12s, color .12s, background .12s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .chip:active { opacity: .7; }
+    /* .on styles applied via JavaScript for full browser compatibility */
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+
+    /* ── Sliders ────────────────────────────── */
+    .slider-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 24px;
+    }
+    @media (max-width: 480px) { .slider-grid { grid-template-columns: 1fr; } }
+
+    .s-header { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .s-label  { font-size: clamp(0.72rem, 2.3vw, 0.8rem); color: var(--muted); }
+    .s-val    { font-size: clamp(0.7rem, 2.1vw, 0.8rem); color: var(--accent);
+                font-family: 'Courier New', monospace; }
+    input[type=range] {
+      width: 100%; display: block;
+      accent-color: var(--accent); cursor: pointer;
+      padding: 10px 0; background: transparent;
+    }
+
+    /* ── Buttons ────────────────────────────── */
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    @media (max-width: 360px) {
+      .btn-row { grid-template-columns: 1fr 1fr; }
+      .btn-demo { grid-column: 1 / -1; }
+    }
+    .btn {
+      min-height: 46px; padding: 9px 8px;
+      border: none; border-radius: 10px;
+      font-size: clamp(0.76rem, 2.5vw, 0.86rem); font-weight: 500;
+      cursor: pointer; white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .btn:active { opacity: .75; }
+    .btn-play  { background: #238636; color: #fff; }
+    .btn-reset { background: #21262d; color: #c9d1d9; border: 1px solid var(--border); }
+    .btn-demo  { background: #1f6feb; color: #fff; }
+
+    /* ── Equations ──────────────────────────── */
+    .eq-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+    .eqs       { display: flex; gap: 8px; width: max-content; }
+    .eq {
+      background: var(--bg); border: 1px solid var(--border);
+      border-left: 3px solid var(--c); border-radius: 6px;
+      padding: 7px 13px;
+      font-family: 'Courier New', monospace;
+      font-size: clamp(0.66rem, 1.9vw, 0.78rem);
+      color: #c9d1d9; white-space: nowrap;
+    }
+
+    /* ── Footer ─────────────────────────────── */
+    footer {
+      text-align: center; padding: 14px 16px;
+      color: var(--muted); font-size: 0.72rem;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>駐波形成動畫</h1>
+  <p>兩列同振幅、同頻率的行進波相向而行，疊加後形成駐波</p>
+</header>
+
+<main>
+  <!-- Canvas -->
+  <div class="card canvas-card" id="canvasCard">
+    <canvas id="c" width="375" height="233"></canvas>
+    <div id="statusBar"></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="card">
+    <div class="card-title">波的顯示</div>
+    <div class="chips">
+      <div class="chip" id="chip-w1" style="--c:#4f9eff" onclick="tog('w1')">
+        <div class="dot"></div>波1 (→ 向右)
+      </div>
+      <div class="chip" id="chip-w2" style="--c:#ff6b6b" onclick="tog('w2')">
+        <div class="dot"></div>波2 (← 向左)
+      </div>
+      <div class="chip" id="chip-ws" style="--c:#3ddc84" onclick="tog('ws')">
+        <div class="dot"></div>合成波（駐波）
+      </div>
+      <div class="chip" id="chip-env" style="--c:#ffd43b" onclick="tog('env')">
+        <div class="dot"></div>包絡線
+      </div>
+      <div class="chip" id="chip-nd" style="--c:#e8a838" onclick="tog('nd')">
+        <div class="dot"></div>節點 / 腹點
+      </div>
+    </div>
+
+    <hr class="sep">
+
+    <div class="card-title">調整參數</div>
+    <div class="slider-grid">
+      <div>
+        <div class="s-header">
+          <span class="s-label">播放速度</span>
+          <span class="s-val" id="spdVal">1.00×</span>
+        </div>
+        <input type="range" id="spdSlider" min="0.05" max="4" step="0.05" value="1">
+      </div>
+      <div>
+        <div class="s-header">
+          <span class="s-label">振幅 A</span>
+          <span class="s-val" id="ampVal">35%</span>
+        </div>
+        <input type="range" id="ampSlider" min="8" max="44" step="1" value="35">
+      </div>
+      <div>
+        <div class="s-header">
+          <span class="s-label">畫面波數 λ</span>
+          <span class="s-val" id="wlVal">5.0 個</span>
+        </div>
+        <input type="range" id="wlSlider" min="1.5" max="8" step="0.5" value="5">
+      </div>
+    </div>
+
+    <hr class="sep">
+
+    <div class="btn-row">
+      <button class="btn btn-play"  id="playBtn"  onclick="playPause()">⏸ 暫停</button>
+      <button class="btn btn-reset"               onclick="resetAnim()">↺ 重置</button>
+      <button class="btn btn-demo"                onclick="runDemo()">▶ 演示形成</button>
+    </div>
+  </div>
+
+  <!-- Equations -->
+  <div class="card">
+    <div class="card-title">波動方程</div>
+    <div class="eq-scroll">
+      <div class="eqs">
+        <div class="eq" style="--c:#4f9eff">y₁ = A · sin(kx − ωt)</div>
+        <div class="eq" style="--c:#ff6b6b">y₂ = A · sin(kx + ωt)</div>
+        <div class="eq" style="--c:#3ddc84">y = y₁ + y₂ = 2A · sin(kx) · cos(ωt)</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>駐波 = 兩列等速、等振幅、等頻率的相向行進波的疊加</footer>
+
+<script>
+/* ════════════════════════════════════════════
+   Canvas / resize
+   ════════════════════════════════════════════ */
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+// Initial safe values (overwritten on first resize)
+let W = 375, H = 233, CX = 187, CY = 116, DPR = 1;
+
+function resizeCanvas() {
+  const card = document.getElementById('canvasCard');
+  const dW   = card.clientWidth - 20;   // subtract 10px padding × 2
+  if (dW < 60) return;                  // layout not ready yet, skip
+
+  const isMobile = window.innerWidth < 540;
+  const dH = Math.round(Math.min(dW * (isMobile ? 0.62 : 0.42), 400));
+
+  DPR = window.devicePixelRatio || 1;
+  canvas.style.width  = dW + 'px';
+  canvas.style.height = dH + 'px';
+  canvas.width  = Math.round(dW * DPR);
+  canvas.height = Math.round(dH * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  W = dW; H = dH; CX = W / 2; CY = H / 2;
+}
+
+/* ════════════════════════════════════════════
+   Chip state (JS-managed for full compat)
+   ════════════════════════════════════════════ */
+const CHIP_TINT = {
+  w1:  'rgba(79,158,255,0.18)',
+  w2:  'rgba(255,107,107,0.18)',
+  ws:  'rgba(61,220,132,0.18)',
+  env: 'rgba(255,212,59,0.18)',
+  nd:  'rgba(232,168,56,0.18)',
+};
+const CHIP_BORDER = {
+  w1: '#4f9eff', w2: '#ff6b6b', ws: '#3ddc84', env: '#ffd43b', nd: '#e8a838',
+};
+
+function chipOn(key) {
+  const el = document.getElementById('chip-' + key);
+  el.style.background   = CHIP_TINT[key];
+  el.style.borderColor  = CHIP_BORDER[key];
+  el.style.color        = '#e6edf3';
+}
+function chipOff(key) {
+  const el = document.getElementById('chip-' + key);
+  el.style.background  = '#21262d';
+  el.style.borderColor = '#3d4450';
+  el.style.color       = '#8b949e';
+}
+function applyVis() {
+  Object.keys(vis).forEach(k => (vis[k] ? chipOn(k) : chipOff(k)));
+}
+
+/* ════════════════════════════════════════════
+   Simulation state
+   ════════════════════════════════════════════ */
+let speed  = 1.0;
+let ampPct = 35;    // A = (ampPct/100) × CY
+let nWaves = 5.0;   // λ = W / nWaves
+
+let t       = 0;
+let playing = true;
+let lastTs  = null;
+let vis     = { w1: true, w2: true, ws: true, env: false, nd: false };
+let demo    = null;
+
+const getA      = () => (ampPct / 100) * CY;
+const getLambda = () => W / nWaves;
+
+/* ════════════════════════════════════════════
+   Controls
+   ════════════════════════════════════════════ */
+document.getElementById('spdSlider').addEventListener('input', function () {
+  speed = parseFloat(this.value);
+  document.getElementById('spdVal').textContent = speed.toFixed(2) + '×';
+});
+document.getElementById('ampSlider').addEventListener('input', function () {
+  ampPct = parseInt(this.value);
+  document.getElementById('ampVal').textContent = ampPct + '%';
+});
+document.getElementById('wlSlider').addEventListener('input', function () {
+  nWaves = parseFloat(this.value);
+  document.getElementById('wlVal').textContent = nWaves.toFixed(1) + ' 個';
+});
+
+function tog(key) {
+  vis[key] = !vis[key];
+  vis[key] ? chipOn(key) : chipOff(key);
+}
+function setVis(w1, w2, ws, env, nd) {
+  vis = { w1, w2, ws, env, nd };
+  applyVis();
+}
+function playPause() {
+  playing = !playing;
+  document.getElementById('playBtn').textContent = playing ? '⏸ 暫停' : '▶ 播放';
+  if (playing) lastTs = null;
+}
+function resetAnim() {
+  t = 0; demo = null; lastTs = null;
+  document.getElementById('statusBar').style.display = 'none';
+}
+function runDemo() {
+  t = 0; lastTs = null;
+  demo = { phase: 0, wallTimer: 0, w2alpha: 0 };
+  setVis(true, false, false, false, false);
+  const sb = document.getElementById('statusBar');
+  sb.style.display = 'block';
+  sb.textContent   = '步驟 1：波 1 向右行進中…';
+  if (!playing) playPause();
+}
+
+/* ════════════════════════════════════════════
+   Demo ticker
+   ════════════════════════════════════════════ */
+function tickDemo(dt) {
+  if (!demo) return;
+  demo.wallTimer += dt;
+  const sb = document.getElementById('statusBar');
+  if (demo.phase === 0) {
+    sb.textContent = '步驟 1：波 1 向右行進中…';
+    if (demo.wallTimer >= 3) demo.phase = 1;
+  } else if (demo.phase === 1) {
+    demo.w2alpha   = Math.min(1, (demo.wallTimer - 3) / 2.5);
+    sb.textContent = '步驟 2：波 2 從反方向出現，兩波相遇…';
+    if (demo.wallTimer >= 5.5) { demo.phase = 2; demo.w2alpha = 1; }
+  } else if (demo.phase === 2) {
+    sb.textContent = '步驟 3：兩波疊加，形成駐波！';
+    if (demo.wallTimer >= 6.2) { setVis(true, true, true, false, false); demo.phase = 3; }
+  } else {
+    sb.textContent = '駐波形成 ── 節點永遠靜止，腹點振幅最大';
+    if (demo.wallTimer >= 10) { sb.style.display = 'none'; demo = null; }
+  }
+}
+
+/* ════════════════════════════════════════════
+   Drawing
+   ════════════════════════════════════════════ */
+function drawAxes(A, lam) {
+  const MARGIN = 20;
+  const fsm = Math.max(9,  Math.round(W * 0.014));
+  const fss = Math.max(8,  Math.round(W * 0.012));
+
+  ctx.strokeStyle = '#1c2128'; ctx.lineWidth = 1;
+  for (let n = -10; n <= 10; n++) {
+    const x = CX + n * lam / 2;
+    if (x < MARGIN || x > W - MARGIN) continue;
+    ctx.beginPath(); ctx.moveTo(x, 18); ctx.lineTo(x, H - 14); ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#3a4250'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(MARGIN, CY); ctx.lineTo(W - MARGIN, CY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(CX, 12);     ctx.lineTo(CX, H - 12);     ctx.stroke();
+
+  ctx.fillStyle = '#3a4250';
+  ctx.beginPath(); ctx.moveTo(W-MARGIN+2,CY); ctx.lineTo(W-MARGIN-8,CY-4); ctx.lineTo(W-MARGIN-8,CY+4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(CX,10); ctx.lineTo(CX-4,18); ctx.lineTo(CX+4,18); ctx.fill();
+
+  ctx.fillStyle = '#5c6672'; ctx.font = fsm + 'px Segoe UI';
+  ctx.textAlign = 'left';   ctx.fillText('x', W - MARGIN + 4, CY + 5);
+  ctx.textAlign = 'center'; ctx.fillText('y', CX, 10);
+
+  ctx.fillStyle = '#4a5568'; ctx.font = fss + 'px Segoe UI'; ctx.textAlign = 'center';
+  for (let n = -10; n <= 10; n++) {
+    if (n === 0) continue;
+    const x = CX + n * lam / 2;
+    if (x < 26 || x > W - 26) continue;
+    ctx.strokeStyle = '#3a4250'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, CY - 4); ctx.lineTo(x, CY + 4); ctx.stroke();
+    const even = Math.abs(n) % 2 === 0;
+    const lbl  = even
+      ? (n === 2 ? 'λ' : n === -2 ? '-λ' : (n/2) + 'λ')
+      : (n === 1 ? 'λ/2' : n === -1 ? '-λ/2' : n + 'λ/2');
+    ctx.fillText(lbl, x, CY + 14);
+  }
+}
+
+function waveLine(fn, color, alpha, lw) {
+  ctx.save();
+  ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lw;
+  ctx.beginPath();
+  for (let px = 22; px <= W - 22; px++) {
+    const py = CY - fn(px - CX);
+    px === 22 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke(); ctx.restore();
+}
+
+function drawEnvelope(A, lam) {
+  const k = 2 * Math.PI / lam;
+  ctx.save(); ctx.strokeStyle = '#ffd43b'; ctx.globalAlpha = 0.45;
+  ctx.lineWidth = Math.max(1.2, W * 0.0014); ctx.setLineDash([6, 5]);
+  for (const s of [1, -1]) {
+    ctx.beginPath();
+    for (let px = 22; px <= W - 22; px++) {
+      const py = CY - s * 2 * A * Math.sin(k * (px - CX));
+      px === 22 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]); ctx.restore();
+}
+
+function drawNodes(A, lam) {
+  const fss = Math.max(8, Math.round(W * 0.012));
+  const r   = Math.max(3, W * 0.004);
+  for (let n = -10; n <= 10; n++) {
+    const nx = CX + n * lam / 2;
+    if (nx >= 22 && nx <= W - 22) {
+      ctx.fillStyle = '#e8a838';
+      ctx.beginPath(); ctx.arc(nx, CY, r, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = '#9c7a28'; ctx.font = fss + 'px Segoe UI'; ctx.textAlign = 'center';
+      ctx.fillText('N', nx, CY - r - 5);
+    }
+    const ax = CX + (n + 0.5) * lam / 2;
+    if (ax >= 22 && ax <= W - 22) {
+      ctx.save(); ctx.strokeStyle = 'rgba(232,168,56,.25)';
+      ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(ax, CY - 2*A - 5); ctx.lineTo(ax, CY + 2*A + 5); ctx.stroke();
+      ctx.setLineDash([]); ctx.restore();
+      ctx.fillStyle = '#9c7a28'; ctx.font = fss + 'px Segoe UI'; ctx.textAlign = 'center';
+      ctx.fillText('腹', ax, CY - 2*A - 10);
+    }
+  }
+}
+
+function drawVArrows(w2a) {
+  const A   = getA();
+  const ay  = Math.max(18, H * 0.07);
+  const arm = Math.max(26, Math.min(50, W * 0.07));
+  const off = Math.max(arm + 20, Math.min(CX * 0.35, 120));
+  const lw  = Math.max(1.5, W * 0.002);
+  const fs  = Math.max(9, Math.round(W * 0.013));
+
+  ctx.save(); ctx.font = fs + 'px Segoe UI';
+
+  ctx.strokeStyle = '#4f9eff'; ctx.fillStyle = '#4f9eff'; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.moveTo(CX + off - arm, ay); ctx.lineTo(CX + off, ay); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(CX+off,ay); ctx.lineTo(CX+off-8,ay-4); ctx.lineTo(CX+off-8,ay+4); ctx.fill();
+  ctx.textAlign = 'center'; ctx.fillText('v →', CX + off - arm / 2, ay - 7);
+
+  if (w2a > 0) {
+    ctx.globalAlpha = w2a;
+    ctx.strokeStyle = '#ff6b6b'; ctx.fillStyle = '#ff6b6b';
+    ctx.beginPath(); ctx.moveTo(CX - off + arm, ay); ctx.lineTo(CX - off, ay); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX-off,ay); ctx.lineTo(CX-off+8,ay-4); ctx.lineTo(CX-off+8,ay+4); ctx.fill();
+    ctx.fillText('← v', CX - off + arm / 2, ay - 7);
+  }
+  ctx.restore();
+}
+
+/* ════════════════════════════════════════════
+   Animation loop
+   ════════════════════════════════════════════ */
+function frame(ts) {
+  if (!lastTs) lastTs = ts;
+  const realDt = Math.min((ts - lastTs) / 1000, 0.1);
+  lastTs = ts;
+  if (playing) { t += realDt * speed; tickDemo(realDt); }
+
+  const A   = getA();
+  const lam = getLambda();
+  const k   = 2 * Math.PI / lam;
+  const ω   = 2;
+
+  ctx.fillStyle = '#0d1117'; ctx.fillRect(0, 0, W, H);
+  drawAxes(A, lam);
+  if (vis.nd)  drawNodes(A, lam);
+  if (vis.env) drawEnvelope(A, lam);
+
+  const lw_thin = Math.max(1.5, W * 0.0025);
+  const lw_bold = Math.max(2.0, W * 0.0038);
+
+  let w2a = vis.w2 ? 0.65 : 0;
+  if (demo && demo.phase <= 2) w2a = demo.w2alpha * 0.65;
+
+  if (vis.w1)  waveLine(xr => A * Math.sin(k * xr - ω * t), '#4f9eff', 0.65, lw_thin);
+  if (w2a > 0) waveLine(xr => A * Math.sin(k * xr + ω * t), '#ff6b6b', w2a,  lw_thin);
+
+  let showWS = vis.ws;
+  if (demo && demo.phase < 2)                            showWS = false;
+  if (demo && demo.phase === 2 && demo.wallTimer < 6.0)  showWS = false;
+  if (showWS) waveLine(xr => 2 * A * Math.sin(k * xr) * Math.cos(ω * t), '#3ddc84', 1.0, lw_bold);
+
+  const arrowW2a = demo ? (demo.phase >= 1 ? demo.w2alpha : 0) : (vis.w2 ? 1 : 0);
+  drawVArrows(arrowW2a);
+
+  requestAnimationFrame(frame);
+}
+
+/* ════════════════════════════════════════════
+   Startup — wait for full layout before sizing
+   ════════════════════════════════════════════ */
+function startApp() {
+  resizeCanvas();
+
+  // If dimensions still not ready (can happen on slow mobile render),
+  // retry until we get valid values
+  if (W < 60) {
+    setTimeout(startApp, 50);
+    return;
+  }
+
+  applyVis();   // set initial chip colours
+
+  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', function () {
+    setTimeout(resizeCanvas, 300);
+  });
+
+  requestAnimationFrame(frame);
+}
+
+// Start AFTER the page is fully loaded so layout dimensions are available
+if (document.readyState === 'complete') {
+  startApp();
+} else {
+  window.addEventListener('load', startApp);
+}
+</script>
+</body>
+</html>
